@@ -1,4 +1,20 @@
-# Same flags as the old compose file: 256 MB LRU cache, no persistence.
+# 256 MB LRU cache, persisted. Sign-in sessions (refresh tokens) live here,
+# so a restart without a disk signed every KinMemo user out at once. RDB
+# snapshots to a Hetzner volume: every 60 s when anything changed, and on
+# every graceful shutdown, so a restart loses nothing and a crash at most a
+# minute. Recreate, not rolling: the volume is ReadWriteOnce.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: redis-data
+  namespace: kinmemo
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: hcloud-volumes
+  resources:
+    requests:
+      storage: 10Gi
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -23,14 +39,20 @@ spec:
       containers:
         - name: redis
           image: redis:7.4-alpine
-          args: ["--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru", "--save", ""]
+          args: ["--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru",
+                 "--save", "60 1", "--dir", "/data"]
           ports: [{ name: redis, containerPort: 6379 }]
+          volumeMounts:
+            - { name: data, mountPath: /data }
           readinessProbe:
             exec: { command: ["redis-cli", "ping"] }
             periodSeconds: 5
           resources:
             requests: { cpu: 20m, memory: 288Mi }
             limits: { memory: 320Mi }
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: redis-data }
 ---
 apiVersion: v1
 kind: Service
