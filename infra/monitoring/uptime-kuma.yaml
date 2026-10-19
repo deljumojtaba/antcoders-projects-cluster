@@ -10,6 +10,7 @@
 #   https://api.kinmemo.app/healthz          https://kinmemo.app
 #   https://ai.antcoders.dev/api/health      https://antcoders.dev
 #   https://admin.kelimesavasi.app           https://admin.kinmemo.app
+#   https://app.kinmemo.app
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:

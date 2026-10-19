@@ -1,4 +1,5 @@
-# kinmemo.app (landing) and the admin dashboard's static files.
+# kinmemo.app (landing), the admin dashboard's static files, and app.kinmemo.app
+# (the app exported for the web; image from kinmemo's k8s-webapp.yml).
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -82,6 +83,51 @@ spec:
             requests: { cpu: 10m, memory: 16Mi }
             limits: { memory: 64Mi }
 ---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kinmemo-webapp
+  namespace: kinmemo
+  labels: { app: kinmemo-webapp }
+spec:
+  replicas: 2
+  strategy:
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  selector:
+    matchLabels: { app: kinmemo-webapp }
+  template:
+    metadata:
+      labels: { app: kinmemo-webapp }
+    spec:
+      imagePullSecrets: [{ name: ghcr-pull }]
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - { key: antcoders.dev/pool, operator: NotIn, values: [game] }
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels: { app: kinmemo-webapp }
+          matchLabelKeys: [pod-template-hash]
+      containers:
+        - name: nginx
+          image: ghcr.io/deljumojtaba/kinmemo-webapp:latest
+          ports: [{ name: http, containerPort: 8080 }]
+          readinessProbe: &probe
+            httpGet: { path: /, port: http }
+            periodSeconds: 5
+          livenessProbe: *probe
+          lifecycle:
+            preStop:
+              sleep: { seconds: 5 }
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { memory: 64Mi }
+---
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
@@ -108,4 +154,25 @@ metadata:
   namespace: kinmemo
 spec:
   selector: { app: kinmemo-admin }
+  ports: [{ name: http, port: 80, targetPort: http }]
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: kinmemo-webapp
+  namespace: kinmemo
+  labels: { app: kinmemo-webapp }
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: { app: kinmemo-webapp }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kinmemo-webapp
+  namespace: kinmemo
+  labels: { app: kinmemo-webapp }
+spec:
+  selector: { app: kinmemo-webapp }
   ports: [{ name: http, port: 80, targetPort: http }]
