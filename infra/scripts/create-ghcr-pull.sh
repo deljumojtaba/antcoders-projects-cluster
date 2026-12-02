@@ -11,7 +11,7 @@ use_antcoders_cluster
 : "${GHCR_USER:?set GHCR_USER}"
 : "${GHCR_TOKEN:?set GHCR_TOKEN (read:packages only)}"
 
-for ns in game kinmemo assist web marketing; do
+for ns in game kinmemo assist web marketing portfolio; do
   kubectl -n "$ns" create secret docker-registry ghcr-pull \
     --docker-server=ghcr.io \
     --docker-username="$GHCR_USER" \

@@ -1,0 +1,101 @@
+# portfolio.antcoders.dev — personal portfolio tracker (Go API + embedded page).
+# Data: database `portfolio` on pg-apps. Stateless, so two replicas.
+#
+# Two locks, like Grafana:
+#   1. Cloudflare Access asks for a one-time email code; only ALLOWED_EMAILS get in.
+#   2. cloudflare-only: the LB IP can't be used to skip Access.
+# The app also verifies the Access JWT itself (CF_ACCESS_AUD in portfolio-env).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: portfolio
+  namespace: portfolio
+  labels: { app: portfolio }
+spec:
+  replicas: 2
+  strategy:
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  selector:
+    matchLabels: { app: portfolio }
+  template:
+    metadata:
+      labels: { app: portfolio }
+    spec:
+      imagePullSecrets: [{ name: ghcr-pull }]
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - { key: antcoders.dev/pool, operator: NotIn, values: [game] }
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: { app: portfolio }
+          matchLabelKeys: [pod-template-hash]
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532    # distroless "nonroot"; the image names it, k8s needs the number
+        runAsGroup: 65532
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: app
+          image: ghcr.io/deljumojtaba/portfolio:latest
+          ports: [{ name: http, containerPort: 8080 }]
+          envFrom:
+            - secretRef: { name: portfolio-env }
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+          lifecycle:
+            preStop:
+              sleep: { seconds: 5 }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          resources:
+            requests: { cpu: 10m, memory: 24Mi }
+            limits: { memory: 96Mi }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: portfolio
+  namespace: portfolio
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: { app: portfolio }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: portfolio
+  namespace: portfolio
+spec:
+  selector: { app: portfolio }
+  ports: [{ name: http, port: 80, targetPort: http }]
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: portfolio
+  namespace: portfolio
+spec:
+  entryPoints: [websecure]
+  routes:
+    - match: Host(`portfolio.antcoders.dev`)
+      kind: Rule
+      middlewares:
+        - { name: cloudflare-only, namespace: traefik }
+        - { name: security-headers, namespace: traefik }
+        - { name: compress, namespace: traefik }
+      services:
+        - { name: portfolio, port: 80 }
+  tls: {}

@@ -8,6 +8,7 @@
 #              kinmemo_system (BYPASSRLS)
 #   rag        owner rag      (Antcoders Assist)
 #   marketing  owner marketing
+#   portfolio  owner portfolio (portfolio.antcoders.dev; the app creates its tables)
 #
 # Locale is C on purpose: Kinmemo's citext email column breaks under a Turkish
 # collation (see kinmemo/backend/DATABASE.md -> users).
@@ -66,6 +67,10 @@ spec:
         ensure: present
         login: true
         passwordSecret: { name: pg-apps-rag }
+      - name: portfolio
+        ensure: present
+        login: true
+        passwordSecret: { name: pg-apps-portfolio }
 
   postgresql:
     parameters:
@@ -132,6 +137,16 @@ spec:
   localeCType: en_US.UTF-8
   extensions:
     - { name: vector, ensure: present }
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: portfolio
+  namespace: data
+spec:
+  cluster: { name: pg-apps }
+  name: portfolio
+  owner: portfolio
 ---
 apiVersion: postgresql.cnpg.io/v1
 kind: ScheduledBackup

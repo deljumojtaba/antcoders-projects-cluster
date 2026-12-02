@@ -7,7 +7,7 @@
 #   ./scripts/install-ci.sh                      # all four
 #   PROJECTS_DIR=/path ./scripts/install-ci.sh   # repos elsewhere
 #
-# Projects: kelime-savasi, kinmemo, assist, antcoders
+# Projects: kelime-savasi, kinmemo, assist, antcoders, portfolio
 set -euo pipefail
 
 INFRA="$(cd "$(dirname "$0")/.." && pwd)"
@@ -58,6 +58,12 @@ echo "==> Antcoders Assist"
 check_repo "$ROOT/Antcoders Assist"
 copy "$INFRA/ci/antcoders-assist/k8s.yml" "$ROOT/Antcoders Assist/.github/workflows/k8s.yml"
 
+fi
+
+if want portfolio; then
+echo "==> portfolio"
+check_repo "$ROOT/portfolio"
+copy "$INFRA/ci/portfolio/k8s.yml" "$ROOT/portfolio/.github/workflows/k8s.yml"
 fi
 
 if want antcoders; then

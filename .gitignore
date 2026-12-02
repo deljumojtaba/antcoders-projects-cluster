@@ -8,3 +8,5 @@ kubeconfig*
 .DS_Store
 # Editor extension leftovers, not part of the infrastructure
 /.github/modernize/
+# App code with its own repo (github.com/deljumojtaba/portfolio)
+/portfolio/

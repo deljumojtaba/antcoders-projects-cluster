@@ -304,6 +304,62 @@ container again. Anything players did on the new cluster after the switch is
 not on the old database, so decide within the first hour. Keep that server
 for 1–2 weeks.
 
+#### 6d. Portfolio tracker (portfolio.antcoders.dev)
+
+A Go service with the page embedded (`../portfolio/`). Data lives in database
+`portfolio` on pg-apps; every save is versioned, and the last 200 versions are
+kept for restore. Login is Cloudflare Access (one-time email code) plus
+`cloudflare-only`; the app also checks the Access JWT and `ALLOWED_EMAILS`.
+
+```bash
+# 1. App repo (once). Needs Go 1.25 on your Mac.
+cd ../portfolio
+go mod tidy && go vet ./... && go test ./...      # creates go.sum
+mkdir -p .github/workflows && cp ../infra/ci/portfolio/k8s.yml .github/workflows/
+git init -b main && git add -A && git commit -m "portfolio tracker"
+gh repo create deljumojtaba/portfolio --private --source . --push
+cd ../infra
+
+# 2. Secrets
+cp secrets/data/pg-apps-portfolio.example.yaml secrets/data/pg-apps-portfolio.yaml
+cp secrets/portfolio/portfolio-env.example.yaml secrets/portfolio/portfolio-env.yaml
+$EDITOR secrets/data/pg-apps-portfolio.yaml secrets/portfolio/portfolio-env.yaml   # same password in both
+sops -e -i secrets/data/pg-apps-portfolio.yaml
+sops -e -i secrets/portfolio/portfolio-env.yaml
+kubectl apply -f platform/base/namespaces.yaml -f platform/base/deployer-rbac.yaml
+./scripts/apply-secrets.sh data
+./scripts/apply-secrets.sh portfolio
+GHCR_USER=deljumojtaba GHCR_TOKEN=ghp_... ./scripts/create-ghcr-pull.sh
+
+# 3. Database (CNPG adds the role and the database; the app creates its tables)
+kubectl apply -f databases/pg-apps.yaml
+kubectl -n data get database portfolio            # APPLIED = true
+
+# 4. App
+kubectl apply -k apps/portfolio
+# GitHub -> portfolio repo -> Settings -> Secrets -> Actions -> KUBECONFIG_CI
+#   = output of ./scripts/make-ci-kubeconfig.sh, then push to main.
+kubectl -n portfolio rollout status deploy/portfolio
+```
+
+Cloudflare, zone antcoders.dev:
+1. **DNS**: `portfolio` → the LB IP, **proxied** (orange cloud).
+2. **Zero Trust → Access → Applications → Add → Self-hosted**: domain
+   `portfolio.antcoders.dev`, policy *Allow* → *Emails* → your address.
+   Copy the **Application Audience (AUD) tag** into `CF_ACCESS_AUD`, and the
+   team domain (`<team>.cloudflareaccess.com`) into `CF_ACCESS_TEAM_DOMAIN`.
+3. **Second Access application, Bypass** (so iPhone's *Add to Home Screen*
+   gets the icon): same domain with paths `icon.svg`, `icon-192.png`,
+   `icon-512.png`, `icon-maskable-512.png`, `apple-touch-icon.png`,
+   `manifest.webmanifest`; policy action *Bypass*, include *Everyone*. These
+   files hold no data; the app serves them without login on purpose.
+
+Move your data from the Claude version: open it → Settings → *Download backup*,
+then on portfolio.antcoders.dev → Settings → *Restore from file*.
+
+Local run: `docker run -d -p 5432:5432 -e POSTGRES_PASSWORD=dev postgres:16`, then
+`DATABASE_URL=postgres://postgres:dev@localhost:5432/postgres AUTH_DISABLED=1 go run .`
+
 ### 7. After the move
 
 - Grafana: `kubectl -n monitoring port-forward svc/vm-grafana 3000:80`. Add a
