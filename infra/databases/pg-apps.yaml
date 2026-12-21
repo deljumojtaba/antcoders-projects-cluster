@@ -9,6 +9,7 @@
 #   rag        owner rag      (Antcoders Assist)
 #   marketing  owner marketing
 #   portfolio  owner portfolio (portfolio.antcoders.dev; the app creates its tables)
+#   antpoker   owner antpoker  (antpoker-api.antcoders.dev; the server runs its goose migrations)
 #
 # Locale is C on purpose: Kinmemo's citext email column breaks under a Turkish
 # collation (see kinmemo/backend/DATABASE.md -> users).
@@ -71,6 +72,10 @@ spec:
         ensure: present
         login: true
         passwordSecret: { name: pg-apps-portfolio }
+      - name: antpoker
+        ensure: present
+        login: true
+        passwordSecret: { name: pg-apps-antpoker }
 
   postgresql:
     parameters:
@@ -147,6 +152,16 @@ spec:
   cluster: { name: pg-apps }
   name: portfolio
   owner: portfolio
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: antpoker
+  namespace: data
+spec:
+  cluster: { name: pg-apps }
+  name: antpoker
+  owner: antpoker
 ---
 apiVersion: postgresql.cnpg.io/v1
 kind: ScheduledBackup

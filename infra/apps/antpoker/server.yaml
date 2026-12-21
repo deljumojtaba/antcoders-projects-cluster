@@ -1,0 +1,80 @@
+# antpoker-api.antcoders.dev: the Ant Poker game server (Go, Connect RPC).
+# Data: database `antpoker` on pg-apps (the server runs its migrations), logs in
+# antpoker-mongo.
+#
+# One replica, replaced with Recreate: blackjack tables live in the process, so
+# two servers would each deal their own. A deploy is a few seconds of downtime.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: antpoker-server
+  namespace: antpoker
+  labels: { app: antpoker-server }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: antpoker-server }
+  template:
+    metadata:
+      labels: { app: antpoker-server }
+    spec:
+      imagePullSecrets: [{ name: ghcr-pull }]
+      terminationGracePeriodSeconds: 20
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - { key: antcoders.dev/pool, operator: NotIn, values: [game] }
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532    # distroless "nonroot"
+        runAsGroup: 65532
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: app
+          image: ghcr.io/deljumojtaba/antpoker-server:latest
+          ports: [{ name: http, containerPort: 8090 }]
+          envFrom:
+            - secretRef: { name: antpoker-env }
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+            failureThreshold: 6
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { memory: 384Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: antpoker-server
+  namespace: antpoker
+spec:
+  selector: { app: antpoker-server }
+  ports: [{ name: http, port: 80, targetPort: http }]
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: antpoker-server
+  namespace: antpoker
+spec:
+  entryPoints: [websecure]
+  routes:
+    - match: Host(`antpoker-api.antcoders.dev`)
+      kind: Rule
+      middlewares:
+        - { name: cloudflare-only, namespace: traefik }
+        - { name: security-headers, namespace: traefik }
+      services:
+        - { name: antpoker-server, port: 80 }
+  tls: {}

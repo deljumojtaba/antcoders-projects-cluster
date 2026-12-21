@@ -1,0 +1,66 @@
+# The Mongo that keeps Ant Poker's logs for 14 days (TTL indexes made by the
+# server). Losing it loses only recent logs, never chips, so one replica on a
+# local disk is enough.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: antpoker-mongo
+  namespace: antpoker
+  labels: { app: antpoker-mongo }
+spec:
+  serviceName: antpoker-mongo
+  replicas: 1
+  selector:
+    matchLabels: { app: antpoker-mongo }
+  template:
+    metadata:
+      labels: { app: antpoker-mongo }
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - { key: antcoders.dev/pool, operator: NotIn, values: [game] }
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: mongo
+          image: mongo:7
+          args: ["--wiredTigerCacheSizeGB", "0.25"]
+          ports: [{ name: mongo, containerPort: 27017 }]
+          envFrom:
+            - secretRef: { name: antpoker-mongo }
+          readinessProbe:
+            exec: { command: ["mongosh", "--quiet", "--eval", "db.runCommand('ping').ok"] }
+            periodSeconds: 10
+            timeoutSeconds: 5
+          volumeMounts:
+            - { name: data, mountPath: /data/db }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          resources:
+            requests: { cpu: 20m, memory: 200Mi }
+            limits: { memory: 512Mi }
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: local-path
+        resources:
+          requests: { storage: 5Gi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: antpoker-mongo
+  namespace: antpoker
+spec:
+  selector: { app: antpoker-mongo }
+  ports: [{ name: mongo, port: 27017, targetPort: mongo }]
