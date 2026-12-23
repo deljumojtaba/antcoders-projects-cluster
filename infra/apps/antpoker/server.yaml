@@ -79,3 +79,23 @@ spec:
       services:
         - { name: antpoker-server, port: 80 }
   tls: {}
+---
+# The app asks for news with calls that wait up to 20 seconds for it (Watch...). They have
+# their own router, so the alert "Site slow" can leave them out, like WebSockets.
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: antpoker-watch
+  namespace: antpoker
+spec:
+  entryPoints: [websecure]
+  routes:
+    - match: (Host(`api.antpoker.xyz`) || Host(`play.antpoker.xyz`)) && PathRegexp(`^/antpoker\.v1\.[A-Za-z]+/Watch[A-Za-z]*$`) && !PathPrefix(`/antpoker.v1.Admin`)
+      kind: Rule
+      priority: 200
+      middlewares:
+        - { name: cloudflare-only, namespace: traefik }
+        - { name: security-headers, namespace: traefik }
+      services:
+        - { name: antpoker-server, port: 80 }
+  tls: {}
