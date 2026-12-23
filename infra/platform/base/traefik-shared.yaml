@@ -14,6 +14,7 @@ spec:
     - secretName: tls-kelimesavasi
     - secretName: tls-kinmemo
     - secretName: tls-antcoders
+    - secretName: tls-antpoker
   defaultCertificate:
     secretName: tls-antcoders
 ---

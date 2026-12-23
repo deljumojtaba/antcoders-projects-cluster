@@ -1,4 +1,5 @@
-# antpoker-api.antcoders.dev: the Ant Poker game server (Go, Connect RPC).
+# api.antpoker.xyz: the Ant Poker game server (Go, Connect RPC). web.yaml sends the
+# calls of the web app and the panel here too.
 # Data: database `antpoker` on pg-apps (the server runs its migrations), logs in
 # antpoker-mongo.
 #
@@ -70,7 +71,7 @@ metadata:
 spec:
   entryPoints: [websecure]
   routes:
-    - match: Host(`antpoker-api.antcoders.dev`)
+    - match: Host(`api.antpoker.xyz`) && !PathPrefix(`/antpoker.v1.Admin`)
       kind: Rule
       middlewares:
         - { name: cloudflare-only, namespace: traefik }

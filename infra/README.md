@@ -69,7 +69,7 @@ Each switch is a Cloudflare DNS edit, so rolling back takes seconds.
    *Object Read & Write* on that bucket only. Note the account ID, then put it
    in `databases/pg-game.yaml` and `databases/pg-apps.yaml` (`R2_ACCOUNT_ID`).
 3. **Cloudflare Origin certificates**: for each zone (kelimesavasi.app,
-   kinmemo.app, antcoders.dev), go to SSL/TLS → Origin Server → Create
+   kinmemo.app, antcoders.dev, antpoker.xyz), go to SSL/TLS → Origin Server → Create
    certificate. Include the apex and `*.apex`, and pick 15 years.
 4. **SOPS key**:
    ```bash

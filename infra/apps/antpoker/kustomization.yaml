@@ -3,3 +3,4 @@ kind: Kustomization
 resources:
   - mongo.yaml
   - server.yaml
+  - web.yaml

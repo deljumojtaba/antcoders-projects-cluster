@@ -1,0 +1,98 @@
+# antpoker.xyz (website), play.antpoker.xyz (the game in the browser) and
+# admin.antpoker.xyz (the panel): one small nginx, image from ant-poker's web.yml.
+#
+# The game and the panel call the server on their own address, so nothing needs
+# CORS. The panel's calls (/antpoker.v1.Admin…) exist only on admin.antpoker.xyz.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: antpoker-web
+  namespace: antpoker
+  labels: { app: antpoker-web }
+spec:
+  replicas: 2
+  strategy:
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  selector:
+    matchLabels: { app: antpoker-web }
+  template:
+    metadata:
+      labels: { app: antpoker-web }
+    spec:
+      imagePullSecrets: [{ name: ghcr-pull }]
+      automountServiceAccountToken: false
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - { key: antcoders.dev/pool, operator: NotIn, values: [game] }
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels: { app: antpoker-web }
+          matchLabelKeys: [pod-template-hash]
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101    # nginx-unprivileged
+        runAsGroup: 101
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: nginx
+          image: ghcr.io/deljumojtaba/antpoker-web:latest
+          ports: [{ name: http, containerPort: 8080 }]
+          readinessProbe: &probe
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 5
+          livenessProbe: *probe
+          lifecycle:
+            preStop:
+              sleep: { seconds: 5 }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts: [{ name: tmp, mountPath: /tmp }]
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { memory: 64Mi }
+      volumes:
+        - { name: tmp, emptyDir: { sizeLimit: 64Mi } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: antpoker-web
+  namespace: antpoker
+spec:
+  selector: { app: antpoker-web }
+  ports: [{ name: http, port: 80, targetPort: http }]
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: antpoker-web
+  namespace: antpoker
+spec:
+  entryPoints: [websecure]
+  routes:
+    - match: Host(`play.antpoker.xyz`) && PathPrefix(`/antpoker.v1.`) && !PathPrefix(`/antpoker.v1.Admin`)
+      kind: Rule
+      priority: 100
+      middlewares: &api
+        - { name: cloudflare-only, namespace: traefik }
+        - { name: security-headers, namespace: traefik }
+      services: [{ name: antpoker-server, port: 80 }]
+    - match: Host(`admin.antpoker.xyz`) && PathPrefix(`/antpoker.v1.Admin`)
+      kind: Rule
+      priority: 100
+      middlewares: *api
+      services: [{ name: antpoker-server, port: 80 }]
+    - match: Host(`antpoker.xyz`) || Host(`www.antpoker.xyz`) || Host(`play.antpoker.xyz`) || Host(`admin.antpoker.xyz`)
+      kind: Rule
+      priority: 10
+      middlewares: *api
+      services: [{ name: antpoker-web, port: 80 }]
+  tls: {}
