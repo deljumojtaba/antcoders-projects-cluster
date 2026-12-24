@@ -71,7 +71,7 @@ metadata:
 spec:
   entryPoints: [websecure]
   routes:
-    - match: Host(`api.antpoker.xyz`) && !PathPrefix(`/antpoker.v1.Admin`)
+    - match: Host(`api.antpoker.xyz`) && !PathPrefix(`/antpoker.v1.Admin`) && !Path(`/ws/admin`)
       kind: Rule
       middlewares:
         - { name: cloudflare-only, namespace: traefik }

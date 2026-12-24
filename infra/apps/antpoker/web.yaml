@@ -78,14 +78,15 @@ metadata:
 spec:
   entryPoints: [websecure]
   routes:
-    - match: Host(`play.antpoker.xyz`) && PathPrefix(`/antpoker.v1.`) && !PathPrefix(`/antpoker.v1.Admin`)
+    # The /ws/ addresses are WebSockets: the live game, and the live pages of the panel.
+    - match: Host(`play.antpoker.xyz`) && (Path(`/ws/play`) || PathPrefix(`/antpoker.v1.`)) && !PathPrefix(`/antpoker.v1.Admin`)
       kind: Rule
       priority: 100
       middlewares: &api
         - { name: cloudflare-only, namespace: traefik }
         - { name: security-headers, namespace: traefik }
       services: [{ name: antpoker-server, port: 80 }]
-    - match: Host(`admin.antpoker.xyz`) && PathPrefix(`/antpoker.v1.Admin`)
+    - match: Host(`admin.antpoker.xyz`) && (Path(`/ws/admin`) || PathPrefix(`/antpoker.v1.Admin`))
       kind: Rule
       priority: 100
       middlewares: *api
